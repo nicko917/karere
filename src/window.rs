@@ -76,6 +76,17 @@ mod imp {
         pub crash_counts: std::cell::RefCell<std::collections::HashMap<String, u32>>,
     }
 
+    /// Helper function to determine if the current desktop is a touch/mobile environment
+    /// (Phosh, Plasma Mobile, Lomiri) where on-screen keyboards are the primary input.
+    fn is_touch_desktop_environment() -> bool {
+        if let Ok(desktop) = std::env::var("XDG_CURRENT_DESKTOP") {
+            let desktop_lower = desktop.to_lowercase();
+            let touch_desktops = ["phosh", "plasma-mobile", "lomiri"];
+            return touch_desktops.iter().any(|d| desktop_lower.contains(d));
+        }
+        false
+    }
+
     /// Helper function to determine if mobile layout should be used
     /// window_width: current window width in pixels (use 0 if unknown)
     fn should_use_mobile_layout(settings: &gio::Settings, window_width: i32) -> bool {
@@ -1626,6 +1637,28 @@ mod imp {
                     };
 
                     if should_use_mobile_layout(&settings_mobile_layout, window_width) {
+                        // Inject touch device config before mobile_responsive.js
+                        // so the script can skip contenteditable blur on real
+                        // touch/mobile DEs (Phosh, Plasma Mobile, Lomiri) where
+                        // the on-screen keyboard must appear on focus.
+                        let is_touch = is_touch_desktop_environment();
+                        let config_js = format!(
+                            "window.appConfig = window.appConfig || {{}}; window.appConfig.isTouchDevice = {};",
+                            is_touch
+                        );
+                        let webview_config = webview.clone();
+                        webview_config.evaluate_javascript(
+                            &config_js,
+                            None,
+                            None,
+                            Option::<&gio::Cancellable>::None,
+                            move |result| {
+                                if let Err(e) = result {
+                                    log::error!("Failed to inject touch device config: {}", e);
+                                }
+                            },
+                        );
+
                         let js_content = include_str!("mobile_responsive.js");
                         webview.evaluate_javascript(
                             js_content,

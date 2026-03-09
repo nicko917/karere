@@ -147,12 +147,20 @@ function main() {
   // SECTION2.1 Avoid opening the keyboard when entering a chat
   //              by listening to focusin
   //---------------------------------------------------------------
+  const isTouchDevice = window.appConfig && window.appConfig.isTouchDevice;
+
   document.body.addEventListener('focusin', (event) => {
     lastFocusEl = event.target;
-    if (lastFocusEl.isContentEditable && (!lastClickEl || !lastClickEl.isContentEditable)) {
-      lastFocusEl.blur();
-      lastFocusEl.setAttribute('contenteditable', false);
-      lastFocusEl.classList.add('contenteditableDisabled');
+
+    // On touch/mobile DEs (Phosh, Plasma Mobile, Lomiri) the user always
+    // wants the on-screen keyboard to appear when tapping a contenteditable
+    // field, so skip the blur/disable logic that prevents it.
+    if (!isTouchDevice) {
+      if (lastFocusEl.isContentEditable && (!lastClickEl || !lastClickEl.isContentEditable)) {
+        lastFocusEl.blur();
+        lastFocusEl.setAttribute('contenteditable', false);
+        lastFocusEl.classList.add('contenteditableDisabled');
+      }
     }
 
     if (X.chatWindow().contains(lastFocusEl)) {
